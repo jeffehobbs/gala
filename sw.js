@@ -14,22 +14,22 @@
  */
 'use strict';
 
-const CACHE_NAME = 'gala-shell-20261205a';
+const CACHE_NAME = 'gala-shell-20261205b';
 
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=20261205a',
-  './engine.js?v=20261205a',
-  './audio.js?v=20261205a',
-  './sprites.js?v=20261205a',
-  './script.js?v=20261205a',
-  './manifest.webmanifest?v=20261205a',
-  './icon-192.png?v=20261205a',
-  './icon-512.png?v=20261205a',
-  './icon-maskable-512.png?v=20261205a',
-  './apple-touch-icon.png?v=20261205a',
-  './favicon.png?v=20261205a'
+  './style.css?v=20261205b',
+  './engine.js?v=20261205b',
+  './audio.js?v=20261205b',
+  './sprites.js?v=20261205b',
+  './script.js?v=20261205b',
+  './manifest.webmanifest?v=20261205b',
+  './icon-192.png?v=20261205b',
+  './icon-512.png?v=20261205b',
+  './icon-maskable-512.png?v=20261205b',
+  './apple-touch-icon.png?v=20261205b',
+  './favicon.png?v=20261205b'
 ];
 
 const FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';

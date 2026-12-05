@@ -3,9 +3,10 @@
 
 import math
 import random
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 OUT = "/Users/jhobbs/Scripts/gala"
+SPLASH = f"{OUT}/dev/splash.jpeg"
 
 PLAYER = [
     ".......WW.......",
@@ -118,52 +119,16 @@ def icon(size, maskable=False):
 
 
 def og_image():
+    """OG image = the splash art (dev/splash.jpeg), center-cropped to 1200x630."""
+    img = Image.open(SPLASH).convert("RGB")
     w, h = 1200, 630
-    img = bg(w, h=h)
-    d = ImageDraw.Draw(img)
-    # decorative fleet
-    zpx = 6
-    for zx, zy in [(0.14, 0.2), (0.3, 0.14), (0.7, 0.14), (0.86, 0.2)]:
-        draw_sprite(
-            img,
-            ZAKO,
-            {"B": "#3d8bff", "Y": "#ffd23e", "W": "#ffffff"},
-            w * zx,
-            h * zy,
-            zpx,
-        )
-    draw_sprite(img, PLAYER, PAL, w * 0.5, h * 0.78, 9)
-    # title
-    try:
-        font = ImageFont.truetype(
-            "/System/Library/Fonts/Supplemental/Arial Black.ttf", 150
-        )
-    except OSError:
-        font = ImageFont.load_default()
-    text = "GALA"
-    bbox = d.textbbox((0, 0), text, font=font)
-    tw = bbox[2] - bbox[0]
-    tx, ty = (w - tw) / 2 - bbox[0], h * 0.3 - bbox[1]
-    # glow layers
-    for off, col in [(6, "#3d0b18"), (3, "#ff3b4d")]:
-        d.text((tx + off, ty + off), text, font=font, fill=col)
-    d.text((tx, ty), text, font=font, fill="#ffd23e")
-    # tagline
-    try:
-        small = ImageFont.truetype(
-            "/System/Library/Fonts/Supplemental/Arial Black.ttf", 30
-        )
-    except OSError:
-        small = font
-    tag = "ARCADE GALACTIC DEFENSE"
-    tb = d.textbbox((0, 0), tag, font=small)
-    d.text(
-        ((w - (tb[2] - tb[0])) / 2 - tb[0], h * 0.52 - tb[1]),
-        tag,
-        font=small,
-        fill="#3ad8ff",
+    scale = max(w / img.width, h / img.height)
+    img = img.resize(
+        (round(img.width * scale), round(img.height * scale)), Image.LANCZOS
     )
-    return img
+    left = (img.width - w) // 2
+    top = (img.height - h) // 2
+    return img.crop((left, top, left + w, top + h))
 
 
 def main():
@@ -172,7 +137,7 @@ def main():
     icon(512, maskable=True).save(f"{OUT}/icon-maskable-512.png")
     icon(180).save(f"{OUT}/apple-touch-icon.png")
     icon(48).save(f"{OUT}/favicon.png")
-    og_image().save(f"{OUT}/og-image.jpg", quality=88)
+    og_image().save(f"{OUT}/og-image.jpg", quality=90, optimize=True)
     print("icons written")
 
 

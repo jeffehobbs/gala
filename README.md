@@ -21,6 +21,7 @@ Blast the invasion fleets as they swoop in from above: blue **Zako** bees, red *
 | `sw.js` | Service worker for offline play (network-first pages, cache-first assets) |
 | `manifest.webmanifest` | PWA manifest |
 | `dev/make-icons.py` | Pillow script that regenerates the PWA icons + og-image |
+| `dev/splash.jpeg` | Source art for the og-image (center-cropped to 1200×630 by the script) |
 
 ## Dev notes
 
