@@ -562,6 +562,7 @@
           paused = false;
           hide(overlayPause);
           show(overlayOver);
+          if (window.HighScores) HighScores.check('gala', game.score);
           break;
         case 'dive':
           audio.play('dive');
