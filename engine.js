@@ -320,8 +320,14 @@
       p.respawnT -= dt;
       if (p.respawnT <= 0) {
         if (this.lives <= 0) {
-          this.phase = 'gameOver'; this.phaseT = 0;
-          this.ev({ type: 'gameOver', score: this.score });
+          // Emit exactly once. The player stays in the 'dead' branch with
+          // respawnT <= 0, so without this guard update() re-fires the
+          // event every frame — restarting the over jingle and re-running
+          // the high-score flow in an endless loop.
+          if (this.phase !== 'gameOver') {
+            this.phase = 'gameOver'; this.phaseT = 0;
+            this.ev({ type: 'gameOver', score: this.score });
+          }
         } else {
           this.player = makePlayer();
           this.player.dual = this._pendingDual;

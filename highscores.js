@@ -30,7 +30,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var API_DEFAULT = 'https://arcade-highscores.jeffehobbs.workers.dev';
   var TOP_N = 10;
   var CYCLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -156,6 +156,7 @@
   var slots = ['A', 'A', 'A'];
   var slotIdx = 0;
   var initialsResolve = null;
+  var activeFlow = null; // { game, score } of the flow in progress (dedupe)
 
   function ensure() {
     if (built) return;
@@ -229,6 +230,7 @@
   function close() {
     els.overlay.classList.add('hs-hidden');
     mode = null;
+    activeFlow = null;
   }
 
   // ------------------------------------------------------------- initials
@@ -476,11 +478,20 @@
   function check(game, score) {
     ensure();
     if (mode === 'initials') return Promise.resolve(); // mid-entry — ignore
-    if (mode === 'board') close(); // replace an open board with the new flow
 
     game = String(game || '').toLowerCase();
     score = Math.floor(Number(score) || 0);
     if (!(score >= 0)) score = 0;
+
+    // Dedupe: some engines re-deliver the same game-over event (and a burst
+    // of check() calls can race the first fetch). Ignore repeats of the
+    // flow already in progress; a genuinely different score still replaces
+    // an open board.
+    if (activeFlow && activeFlow.game === game && activeFlow.score === score) {
+      return Promise.resolve();
+    }
+    if (mode === 'board') close();
+    activeFlow = { game: game, score: score };
 
     return fetchTop(game).then(function (res) {
       retryPending(); // opportunistic flush of anything queued earlier
