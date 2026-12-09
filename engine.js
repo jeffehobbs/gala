@@ -283,24 +283,23 @@
           ch.group++;
           ch.groupKills = 0;
           var base = this.stageT + 0.2;
-          this.enemies.forEach(function (e) {
-            if (e.group === ch.group && e.alive) e.enterAt = base + (e.id % 8) * 0.36;
-          });
-          // stagger by array order instead of id for determinism of look:
+          // Stagger entries by array order for a consistent look:
           var members = this.enemies.filter(function (e) { return e.group === ch.group && e.alive; });
           members.forEach(function (e, i) { e.enterAt = base + i * 0.36; });
           this.ev({ type: 'groupStart', group: ch.group });
         }
       }
-    } else {
-      for (var i = 0; i < this.enemies.length; i++) {
-        var e = this.enemies[i];
-        if (e.state === 'waiting' && this.stageT >= e.enterAt) {
-          e.state = 'entering';
-          e.pathD = 0;
-          var p = e.path.at(0);
-          e.x = p.x; e.y = p.y;
-        }
+    }
+    // Promote due enemies from waiting to entering. Runs for normal entry
+    // flights and challenge groups alike; challenge members stay at
+    // enterAt = -1 until their group launches.
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.state === 'waiting' && e.enterAt >= 0 && this.stageT >= e.enterAt) {
+        e.state = 'entering';
+        e.pathD = 0;
+        var p = e.path.at(0);
+        e.x = p.x; e.y = p.y;
       }
     }
   };

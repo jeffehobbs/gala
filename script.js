@@ -86,6 +86,7 @@
 
   // ---------- game ----------
   var game = GalaEngine.create({ best: best });
+  window.__gala = game; // debug/test handle
 
   // ---------- pause ----------
   var paused = false;
