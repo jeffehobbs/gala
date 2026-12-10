@@ -88,10 +88,105 @@
   var game = GalaEngine.create({ best: best });
   window.__gala = game; // debug/test handle
 
+  // ---------- attract mode (self-playing demo + high-score carousel) ----------
+  var demoActive = false;
+  var offAttract = null;
+  var attractGraceUntil = 0;
+
+  // Runs before every physics step (after applyInput), so AI-chosen
+  // targetX/fire survive into the simulation.
+  var origUpdate = game.update;
+  game.update = function (dt) {
+    if (demoActive) {
+      try { aiThink(); } catch (err) { /* demo must never break the game */ }
+    }
+    return origUpdate.call(game, dt);
+  };
+
+  // Swallow gameOver while the demo runs: restart silently instead of
+  // reaching the game-over handler (no SFX, no best-save, no overlay,
+  // no HighScores.check).
+  var origConsume = game.consumeEvents;
+  game.consumeEvents = function () {
+    var evs = origConsume.call(game);
+    if (!demoActive) return evs;
+    var kept = [];
+    for (var i = 0; i < evs.length; i++) {
+      if (evs[i].type === 'gameOver') game.start();
+      else kept.push(evs[i]);
+    }
+    return kept;
+  };
+
+  function aiThink() {
+    var p = game.player;
+    if (!p || p.state !== 'ok') { game.input.fire = false; return; }
+    // steer toward the nearest active enemy…
+    var target = null, bestD = Infinity;
+    for (var i = 0; i < game.enemies.length; i++) {
+      var e = game.enemies[i];
+      if (!e.alive || e.state === 'waiting' || e.y < -6 || e.y > game.H + 6) continue;
+      var d = Math.abs(e.x - p.x) + Math.abs(e.y - p.y) * 0.35;
+      if (d < bestD) { bestD = d; target = e; }
+    }
+    if (target) {
+      game.input.targetX = target.x;
+      // …but slide away from bombs dropping right on top of us.
+      for (var b = 0; b < game.bombs.length; b++) {
+        var bomb = game.bombs[b];
+        if (bomb.y > p.y - 90 && bomb.y < p.y && Math.abs(bomb.x - p.x) < 26) {
+          game.input.targetX = p.x + (bomb.x > p.x ? -46 : 46);
+          break;
+        }
+      }
+    } else {
+      game.input.targetX = game.W / 2 + Math.sin(game.time * 0.7) * 40;
+    }
+    game.input.fire = true;
+  }
+
+  function startAttract() {
+    if (demoActive || !window.HighScores) return;
+    demoActive = true;
+    document.body.classList.add('attract');
+    game.start(); // demo runs behind the (translucent) title overlay
+    HighScores.attract('gala', {
+      rules: [
+        'DRAG to move · touch to fire',
+        'Arrows / WASD + SPACE · P pauses',
+        'Rescue a captured fighter to go DOUBLE',
+        'Beware the bosses and their tractor beams'
+      ],
+      tagline: 'ARCADE GALACTIC DEFENSE',
+      prompt: 'INSERT COIN'
+    });
+    offAttract = HighScores.onFirstInput(endAttract);
+  }
+
+  function endAttract() {
+    if (!demoActive) return;
+    demoActive = false;
+    document.body.classList.remove('attract');
+    HighScores.attractStop();
+    if (offAttract) { offAttract(); offAttract = null; }
+    // the input that ended attract shouldn't also start the game —
+    // land on INSERT COIN first, like a tap would.
+    attractGraceUntil = performance.now() + 350;
+    game.input.targetX = null;
+    game.input.fire = false;
+    game.enemies = [];
+    game.bullets = [];
+    game.bombs = [];
+    game.phase = 'title';
+    game.phaseT = 0;
+    show(overlayTitle);
+  }
+
   // ---------- pause ----------
   var paused = false;
   function isPaused() { return paused; }
   function pause() {
+    if (demoActive) return; // attract mode keeps playing (tab-blur etc.)
     if (paused) return;
     if (game.phase !== 'play' && game.phase !== 'stageIntro') return;
     paused = true;
@@ -180,6 +275,7 @@
 
   // ---------- buttons ----------
   function startGame() {
+    if (performance.now() < attractGraceUntil) return; // just ended attract — land on INSERT COIN
     audio.ensure();
     hide(overlayTitle);
     game.start();
@@ -660,6 +756,7 @@
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
     requestAnimationFrame(frame);
+    startAttract();
   }
 
   init();

@@ -22,6 +22,15 @@
  *                                    opts: { board, highlight, note, offline }
  *   HighScores.inputActive()         True while the initials entry is open
  *                                    (games may use this to ignore input).
+ *   HighScores.attract(game, opts)   Start the attract-mode carousel: cycling
+ *                                    HIGH SCORES / HOW TO PLAY / TITLE CARD
+ *                                    cards over the live self-playing demo.
+ *                                    opts: { rules: [lines], tagline, prompt,
+ *                                    interval, gap, firstDelay }
+ *   HighScores.attractStop()         Stop and hide the carousel.
+ *   HighScores.onFirstInput(cb)      One-shot capture listener for the first
+ *                                    keydown/pointerdown/touchstart (the event
+ *                                    passes through to the game). Returns off().
  *   HighScores.version               Component version string.
  *
  * Optional config (set before calling check):
@@ -30,7 +39,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.2';
+  var VERSION = '1.1.0';
   var API_DEFAULT = 'https://arcade-highscores.jeffehobbs.workers.dev';
   var TOP_N = 10;
   var CYCLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -138,6 +147,27 @@
     '.hs-empty{color:#8891b8;padding:18px 0;font-size:clamp(12px,2.6vw,14px)}',
     '.hs-note{font-size:clamp(9px,2vw,11px);color:#7c86ad;letter-spacing:1px;min-height:1.2em;margin-bottom:12px}',
     '.hs-section.hs-hidden{display:none}',
+    '#hs-attract{position:fixed;left:0;right:0;bottom:var(--hs-attract-bottom,28px);z-index:2147482000;',
+    'display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;',
+    "font-family:var(--hs-font,'Courier New',Courier,monospace)}",
+    '#hs-attract.hs-hidden{display:none}',
+    '.hs-attract-card{background:rgba(12,16,34,0.92);border:2px solid var(--hs-accent,#ffd028);',
+    'border-radius:10px;padding:14px 24px;max-width:min(92vw,430px);text-align:center;color:#fff;',
+    'box-shadow:0 8px 32px rgba(0,0,0,0.55);opacity:0;transform:translateY(10px);',
+    'transition:opacity .3s ease,transform .3s ease;box-sizing:border-box}',
+    '.hs-attract-card.hs-show{opacity:1;transform:translateY(0)}',
+    '.hs-attract-title{color:var(--hs-accent,#ffd028);font-size:clamp(12px,2.6vw,15px);',
+    'letter-spacing:2px;margin-bottom:10px}',
+    '.hs-attract-rows .hs-row{font-size:clamp(11px,2.4vw,13px);padding:4px 8px}',
+    '.hs-attract-rules{font-size:clamp(10px,2.2vw,13px);line-height:2;color:#cdd4f0;letter-spacing:1px}',
+    '.hs-attract-name{font-size:clamp(18px,4.5vw,28px);letter-spacing:4px;margin-bottom:6px}',
+    '.hs-attract-tagline{font-size:clamp(9px,2vw,12px);letter-spacing:2px;color:#9aa3c7;margin-bottom:10px}',
+    '.hs-attract-prompt{font-size:clamp(11px,2.4vw,14px);letter-spacing:3px;',
+    'color:var(--hs-accent,#ffd028);animation:hs-blink 1.1s steps(2,start) infinite}',
+    '@keyframes hs-blink{0%,100%{opacity:1}50%{opacity:.15}}',
+    '.hs-attract-dots{display:flex;gap:6px}',
+    '.hs-attract-dot{width:7px;height:7px;border-radius:50%;background:#3a4370}',
+    '.hs-attract-dot.hs-on{background:var(--hs-accent,#ffd028)}',
   ].join('\n');
 
   function injectStyles() {
@@ -475,6 +505,228 @@
     });
   }
 
+  // ------------------------------------------------------------- attract
+  var attractState = null;
+
+  function attract(game, opts) {
+    ensure();
+    attractStop();
+
+    game = String(game || '').toLowerCase();
+    opts = opts || {};
+
+    var wrap = document.createElement('div');
+    wrap.id = 'hs-attract';
+    wrap.className = 'hs-hidden';
+    wrap.setAttribute('aria-hidden', 'true');
+
+    var card = document.createElement('div');
+    card.className = 'hs-attract-card';
+
+    var dots = document.createElement('div');
+    dots.className = 'hs-attract-dots';
+
+    wrap.appendChild(card);
+    wrap.appendChild(dots);
+    document.body.appendChild(wrap);
+
+    var st = {
+      game: game,
+      opts: opts,
+      wrap: wrap,
+      card: card,
+      dots: dots,
+      seq: [],
+      idx: 0,
+      currentSlide: null,
+      timer: null,
+      stopped: false,
+    };
+    attractState = st;
+
+    // Sequence: the scores slide only when the table actually has scores,
+    // then rules, then the title card.
+    fetchTop(game).then(function (res) {
+      if (attractState !== st || st.stopped) return;
+      if (res.board && res.board.length) st.seq.push('scores');
+      if (opts.rules && opts.rules.length) st.seq.push('rules');
+      st.seq.push('title');
+      renderDots();
+      st.timer = setTimeout(tick, opts.firstDelay != null ? opts.firstDelay : 1500);
+    });
+  }
+
+  function tick() {
+    var st = attractState;
+    if (!st || st.stopped) return;
+
+    if (mode !== null) {
+      // A modal (initials/board) is open — wait it out.
+      st.timer = setTimeout(tick, 500);
+      return;
+    }
+    if (!st.seq.length) {
+      st.timer = setTimeout(tick, 1000);
+      return;
+    }
+
+    var slide = st.seq[st.idx % st.seq.length];
+    st.currentSlide = slide;
+    renderSlide(st, slide);
+    st.wrap.classList.remove('hs-hidden');
+    requestAnimationFrame(function () {
+      if (attractState !== st || st.stopped) return;
+      st.card.classList.add('hs-show');
+    });
+
+    st.timer = setTimeout(function () {
+      if (attractState !== st || st.stopped) return;
+      st.card.classList.remove('hs-show');
+      st.timer = setTimeout(function () {
+        if (attractState !== st || st.stopped) return;
+        st.wrap.classList.add('hs-hidden');
+        st.idx += 1;
+        renderDots();
+        st.timer = setTimeout(tick, st.opts.gap != null ? st.opts.gap : 6500);
+      }, 320);
+    }, st.opts.interval != null ? st.opts.interval : 4500);
+  }
+
+  function renderSlide(st, slide) {
+    var card = st.card;
+    card.innerHTML = '';
+
+    if (slide === 'scores') {
+      var t = document.createElement('div');
+      t.className = 'hs-attract-title';
+      t.textContent = 'HIGH SCORES';
+      card.appendChild(t);
+
+      var rows = document.createElement('div');
+      rows.className = 'hs-attract-rows';
+      card.appendChild(rows);
+      renderAttractRows(rows, loadBoard(st.game));
+
+      // Keep the slide fresh from the network.
+      fetchTop(st.game).then(function (res) {
+        if (!attractState || attractState.stopped) return;
+        if (attractState.currentSlide !== 'scores') return;
+        if (res.board && res.board.length) renderAttractRows(rows, res.board);
+      });
+      return;
+    }
+
+    if (slide === 'rules') {
+      var t2 = document.createElement('div');
+      t2.className = 'hs-attract-title';
+      t2.textContent = 'HOW TO PLAY';
+      card.appendChild(t2);
+
+      var rules = document.createElement('div');
+      rules.className = 'hs-attract-rules';
+      (st.opts.rules || []).forEach(function (line) {
+        var d = document.createElement('div');
+        d.textContent = line;
+        rules.appendChild(d);
+      });
+      card.appendChild(rules);
+      return;
+    }
+
+    // Title card.
+    var name = document.createElement('div');
+    name.className = 'hs-attract-name';
+    name.textContent = titleFor(st.game);
+    card.appendChild(name);
+
+    if (st.opts.tagline) {
+      var tag = document.createElement('div');
+      tag.className = 'hs-attract-tagline';
+      tag.textContent = st.opts.tagline;
+      card.appendChild(tag);
+    }
+
+    var prompt = document.createElement('div');
+    prompt.className = 'hs-attract-prompt';
+    prompt.textContent = st.opts.prompt || 'PRESS START';
+    card.appendChild(prompt);
+  }
+
+  function renderDots() {
+    var st = attractState;
+    if (!st) return;
+    st.dots.innerHTML = '';
+    st.seq.forEach(function (_, i) {
+      var d = document.createElement('span');
+      d.className = 'hs-attract-dot' + (i === st.idx % st.seq.length ? ' hs-on' : '');
+      st.dots.appendChild(d);
+    });
+  }
+
+  function renderAttractRows(container, board) {
+    container.innerHTML = '';
+    if (!board || !board.length) {
+      var empty = document.createElement('div');
+      empty.className = 'hs-empty';
+      empty.textContent = 'NO SCORES YET — BE THE FIRST!';
+      container.appendChild(empty);
+      return;
+    }
+    board.slice(0, TOP_N).forEach(function (row, i) {
+      var li = document.createElement('div');
+      li.className = 'hs-row';
+
+      var r = document.createElement('span');
+      r.className = 'hs-rank';
+      r.textContent = i + 1 + '.';
+
+      var ini = document.createElement('span');
+      ini.className = 'hs-initials';
+      ini.textContent = row.initials;
+
+      var pts = document.createElement('span');
+      pts.className = 'hs-points';
+      pts.textContent = fmt(row.score);
+
+      li.appendChild(r);
+      li.appendChild(ini);
+      li.appendChild(pts);
+      container.appendChild(li);
+    });
+  }
+
+  function attractStop() {
+    if (!attractState) return;
+    attractState.stopped = true;
+    if (attractState.timer) clearTimeout(attractState.timer);
+    if (attractState.wrap && attractState.wrap.parentNode) {
+      attractState.wrap.parentNode.removeChild(attractState.wrap);
+    }
+    attractState = null;
+  }
+
+  // One-shot capture listener for the first user input of any kind. The
+  // event is NOT swallowed — it passes through to the game as usual.
+  function onFirstInput(cb) {
+    var done = false;
+    function handler(e) {
+      if (done) return;
+      done = true;
+      off();
+      cb(e);
+    }
+    function off() {
+      done = true;
+      window.removeEventListener('keydown', handler, true);
+      window.removeEventListener('pointerdown', handler, true);
+      window.removeEventListener('touchstart', handler, true);
+    }
+    window.addEventListener('keydown', handler, true);
+    window.addEventListener('pointerdown', handler, true);
+    window.addEventListener('touchstart', handler, true);
+    return off;
+  }
+
   // ----------------------------------------------------------- public API
   function check(game, score) {
     ensure();
@@ -537,6 +789,9 @@
     inputActive: function () {
       return mode === 'initials';
     },
+    attract: attract,
+    attractStop: attractStop,
+    onFirstInput: onFirstInput,
     version: VERSION,
   };
 

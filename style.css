@@ -95,6 +95,14 @@ canvas {
 
 .overlay.hidden { display: none; }
 
+/* attract mode: the self-playing demo shows through the title screen */
+body.attract #overlay-title {
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgba(10, 12, 40, 0.35) 0%, rgba(3, 3, 10, 0.55) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .overlay-inner { max-width: 340px; }
 
 .game-title {
