@@ -30,7 +30,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.1';
+  var VERSION = '1.0.2';
   var API_DEFAULT = 'https://arcade-highscores.jeffehobbs.workers.dev';
   var TOP_N = 10;
   var CYCLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -106,6 +106,7 @@
     'justify-content:center;background:rgba(4,6,14,0.88);padding:16px;box-sizing:border-box;',
     "font-family:var(--hs-font,'Courier New',Courier,monospace);color:#fff;",
     '-webkit-tap-highlight-color:transparent}',
+    '#hs-overlay,#hs-overlay *{touch-action:manipulation}',
     '#hs-overlay.hs-hidden{display:none}',
     '.hs-card{background:#0c1022;border:3px solid var(--hs-accent,#ffd028);border-radius:12px;',
     'padding:clamp(20px,4vw,36px);max-width:440px;width:100%;text-align:center;box-sizing:border-box;',
