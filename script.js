@@ -171,7 +171,7 @@
   function onAttractScreen(name) {
     if (name === 'demo') demoStart();
     else if (name === 'title') demoStop();
-    // scores/rules: the opaque component screen covers the game; demo already stopped
+    else hide(overlayTitle); // scores/rules: hosted screen covers the stage — hide own title
   }
 
   function startAttract() {
@@ -187,6 +187,7 @@
       tagline: 'ARCADE GALACTIC DEFENSE',
       prompt: 'INSERT COIN',
       ownTitle: true,
+      host: '#stage', // attract screens draw inside the game stage, not the viewport
       onScreen: onAttractScreen,
     });
     offAttract = HighScores.onFirstInput(endAttract);

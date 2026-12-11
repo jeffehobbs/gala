@@ -29,7 +29,8 @@
  *                                    when no rules are given) → DEMO (the
  *                                    game's own self-playing demo).
  *                                    opts: { rules, tagline, prompt, ownTitle,
- *                                    onScreen, durations, firstDelay }
+ *                                    onScreen, durations, firstDelay, host,
+ *                                    noTitle, noRules }
  *                                      ownTitle  the game draws its own title
  *                                                screen; for it the component
  *                                                only fires onScreen('title').
@@ -39,6 +40,16 @@
  *                                                showing/hiding your title
  *                                                overlay and demo AI.
  *                                      durations per-screen ms overrides.
+ *                                      host      CSS selector or element that
+ *                                                becomes the attract screens'
+ *                                                box: screens draw absolutely
+ *                                                inside it (the game's screen
+ *                                                area) instead of covering the
+ *                                                viewport.
+ *                                      noTitle / noRules
+ *                                              omit those screens from the
+ *                                              loop (2048 runs scores → demo
+ *                                              only).
  *   HighScores.attractStop()         Stop the attract sequence (silent).
  *   HighScores.onFirstInput(cb)      One-shot capture listener for the first
  *                                    keydown/pointerdown/touchstart (the event
@@ -55,7 +66,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var API_DEFAULT = 'https://arcade-highscores.jeffehobbs.workers.dev';
   var TOP_N = 10;
   var CYCLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -166,6 +177,7 @@
     '#hs-attract-root{position:fixed;inset:0;z-index:2147482000;pointer-events:none;',
     "font-family:var(--hs-font,'Press Start 2P',monospace)}",
     '#hs-attract-root.hs-hidden{display:none}',
+    '#hs-attract-root.hs-hosted{position:absolute;overflow:hidden}',
     '#hs-attract-screen{position:absolute;inset:0;display:flex;flex-direction:column;',
     'align-items:center;justify-content:center;gap:clamp(10px,2.4vh,20px);padding:24px;',
     'box-sizing:border-box;text-align:center;color:#fff;',
@@ -537,7 +549,20 @@
     root.id = 'hs-attract-root';
     root.className = 'hs-hidden';
     root.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(root);
+
+    // Hosted mode: draw the attract screens inside the game's own screen area
+    // (opts.host) instead of taking over the whole viewport.
+    var hostEl = null;
+    if (opts.host) {
+      hostEl = typeof opts.host === 'string' ? document.querySelector(opts.host) : opts.host;
+    }
+    if (hostEl) {
+      if (getComputedStyle(hostEl).position === 'static') hostEl.style.position = 'relative';
+      root.classList.add('hs-hosted');
+      hostEl.appendChild(root);
+    } else {
+      document.body.appendChild(root);
+    }
 
     var st = {
       game: game,
@@ -561,9 +586,10 @@
     // scores), then rules, then the game's self-playing demo. Loop.
     fetchTop(game).then(function (res) {
       if (attractState !== st || st.stopped) return;
-      st.seq = ['title'];
+      st.seq = [];
+      if (!opts.noTitle) st.seq.push('title');
       if (res.board && res.board.length) st.seq.push('scores');
-      if (opts.rules && opts.rules.length) st.seq.push('rules');
+      if (opts.rules && opts.rules.length && !opts.noRules) st.seq.push('rules');
       st.seq.push('demo');
       st.timer = setTimeout(tick, opts.firstDelay != null ? opts.firstDelay : 600);
     });

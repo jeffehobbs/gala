@@ -14,23 +14,23 @@
  */
 'use strict';
 
-const CACHE_NAME = 'gala-shell-20261211a';
+const CACHE_NAME = 'gala-shell-20261211b';
 
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=20261211a',
-  './engine.js?v=20261211a',
-  './audio.js?v=20261211a',
-  './sprites.js?v=20261211a',
-  './script.js?v=20261211a',
-  './highscores.js?v=20261211a',
-  './manifest.webmanifest?v=20261211a',
-  './icon-192.png?v=20261211a',
-  './icon-512.png?v=20261211a',
-  './icon-maskable-512.png?v=20261211a',
-  './apple-touch-icon.png?v=20261211a',
-  './favicon.png?v=20261211a'
+  './style.css?v=20261211b',
+  './engine.js?v=20261211b',
+  './audio.js?v=20261211b',
+  './sprites.js?v=20261211b',
+  './script.js?v=20261211b',
+  './highscores.js?v=20261211b',
+  './manifest.webmanifest?v=20261211b',
+  './icon-192.png?v=20261211b',
+  './icon-512.png?v=20261211b',
+  './icon-maskable-512.png?v=20261211b',
+  './apple-touch-icon.png?v=20261211b',
+  './favicon.png?v=20261211b'
 ];
 
 const FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';
