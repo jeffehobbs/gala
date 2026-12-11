@@ -22,12 +22,24 @@
  *                                    opts: { board, highlight, note, offline }
  *   HighScores.inputActive()         True while the initials entry is open
  *                                    (games may use this to ignore input).
- *   HighScores.attract(game, opts)   Start the attract-mode carousel: cycling
- *                                    HIGH SCORES / HOW TO PLAY / TITLE CARD
- *                                    cards over the live self-playing demo.
- *                                    opts: { rules: [lines], tagline, prompt,
- *                                    interval, gap, firstDelay }
- *   HighScores.attractStop()         Stop and hide the carousel.
+ *   HighScores.attract(game, opts)   Start the attract-mode sequence: one full
+ *                                    screen at a time, looping until stopped —
+ *                                    TITLE → HIGH SCORES (skipped when the
+ *                                    table is empty) → HOW TO PLAY (skipped
+ *                                    when no rules are given) → DEMO (the
+ *                                    game's own self-playing demo).
+ *                                    opts: { rules, tagline, prompt, ownTitle,
+ *                                    onScreen, durations, firstDelay }
+ *                                      ownTitle  the game draws its own title
+ *                                                screen; for it the component
+ *                                                only fires onScreen('title').
+ *                                      onScreen  fn(name) fired as each screen
+ *                                                activates — 'title' | 'scores'
+ *                                                | 'rules' | 'demo'. React by
+ *                                                showing/hiding your title
+ *                                                overlay and demo AI.
+ *                                      durations per-screen ms overrides.
+ *   HighScores.attractStop()         Stop the attract sequence (silent).
  *   HighScores.onFirstInput(cb)      One-shot capture listener for the first
  *                                    keydown/pointerdown/touchstart (the event
  *                                    passes through to the game). Returns off().
@@ -35,11 +47,15 @@
  *
  * Optional config (set before calling check):
  *   window.HIGHSCORES_API = 'http://127.0.0.1:8787';  // override API base
+ *
+ * Font: all hs UI renders in var(--hs-font, 'Press Start 2P', monospace).
+ * Games that don't load Press Start 2P set --hs-font in their CSS to keep
+ * their own font (tetris and 2048 do — they stay on their system stacks).
  */
 (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var API_DEFAULT = 'https://arcade-highscores.jeffehobbs.workers.dev';
   var TOP_N = 10;
   var CYCLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -113,7 +129,7 @@
   var CSS = [
     '#hs-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;',
     'justify-content:center;background:rgba(4,6,14,0.88);padding:16px;box-sizing:border-box;',
-    "font-family:var(--hs-font,'Courier New',Courier,monospace);color:#fff;",
+    "font-family:var(--hs-font,'Press Start 2P',monospace);color:#fff;",
     '-webkit-tap-highlight-color:transparent}',
     '#hs-overlay,#hs-overlay *{touch-action:manipulation}',
     '#hs-overlay.hs-hidden{display:none}',
@@ -130,12 +146,12 @@
     'font-size:clamp(26px,7vw,36px);font-weight:700;color:var(--hs-accent,#ffd028);background:#060812;',
     'border:2px solid #3a4370;border-radius:8px;cursor:pointer;padding:0}',
     '.hs-slot.hs-active{border-color:var(--hs-accent,#ffd028)}',
-    '.hs-hint{font-size:clamp(9px,2vw,11px);color:#7c86ad;letter-spacing:1px;line-height:1.8;margin-bottom:16px}',
+    '.hs-hint{font-size:clamp(8px,1.7vw,10px);color:#7c86ad;letter-spacing:.5px;line-height:1.8;margin-bottom:16px}',
     '.hs-btn{font-family:inherit;font-size:clamp(13px,3vw,16px);font-weight:700;letter-spacing:2px;',
     'color:#0c1022;background:var(--hs-accent,#ffd028);border:0;border-radius:8px;padding:12px 28px;cursor:pointer}',
     '.hs-btn[disabled]{opacity:.4;cursor:default}',
     '.hs-board{margin:0 0 14px}',
-    '.hs-row{display:grid;grid-template-columns:2.2em 4.5em 1fr auto;gap:8px;align-items:baseline;',
+    '.hs-row{display:grid;grid-template-columns:3em 4.5em 1fr auto;gap:8px;align-items:baseline;',
     'padding:6px 10px;font-size:clamp(13px,3vw,16px);border-radius:6px}',
     '.hs-row:nth-child(odd){background:rgba(255,255,255,0.04)}',
     '.hs-row.hs-new{background:rgba(255,208,40,0.16);color:var(--hs-accent,#ffd028);font-weight:700}',
@@ -147,27 +163,28 @@
     '.hs-empty{color:#8891b8;padding:18px 0;font-size:clamp(12px,2.6vw,14px)}',
     '.hs-note{font-size:clamp(9px,2vw,11px);color:#7c86ad;letter-spacing:1px;min-height:1.2em;margin-bottom:12px}',
     '.hs-section.hs-hidden{display:none}',
-    '#hs-attract{position:fixed;left:0;right:0;bottom:var(--hs-attract-bottom,28px);z-index:2147482000;',
-    'display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;',
-    "font-family:var(--hs-font,'Courier New',Courier,monospace)}",
-    '#hs-attract.hs-hidden{display:none}',
-    '.hs-attract-card{background:rgba(12,16,34,0.92);border:2px solid var(--hs-accent,#ffd028);',
-    'border-radius:10px;padding:14px 24px;max-width:min(92vw,430px);text-align:center;color:#fff;',
-    'box-shadow:0 8px 32px rgba(0,0,0,0.55);opacity:0;transform:translateY(10px);',
-    'transition:opacity .3s ease,transform .3s ease;box-sizing:border-box}',
-    '.hs-attract-card.hs-show{opacity:1;transform:translateY(0)}',
-    '.hs-attract-title{color:var(--hs-accent,#ffd028);font-size:clamp(12px,2.6vw,15px);',
-    'letter-spacing:2px;margin-bottom:10px}',
-    '.hs-attract-rows .hs-row{font-size:clamp(11px,2.4vw,13px);padding:4px 8px}',
-    '.hs-attract-rules{font-size:clamp(10px,2.2vw,13px);line-height:2;color:#cdd4f0;letter-spacing:1px}',
-    '.hs-attract-name{font-size:clamp(18px,4.5vw,28px);letter-spacing:4px;margin-bottom:6px}',
-    '.hs-attract-tagline{font-size:clamp(9px,2vw,12px);letter-spacing:2px;color:#9aa3c7;margin-bottom:10px}',
-    '.hs-attract-prompt{font-size:clamp(11px,2.4vw,14px);letter-spacing:3px;',
-    'color:var(--hs-accent,#ffd028);animation:hs-blink 1.1s steps(2,start) infinite}',
+    '#hs-attract-root{position:fixed;inset:0;z-index:2147482000;pointer-events:none;',
+    "font-family:var(--hs-font,'Press Start 2P',monospace)}",
+    '#hs-attract-root.hs-hidden{display:none}',
+    '#hs-attract-screen{position:absolute;inset:0;display:flex;flex-direction:column;',
+    'align-items:center;justify-content:center;gap:clamp(10px,2.4vh,20px);padding:24px;',
+    'box-sizing:border-box;text-align:center;color:#fff;',
+    'background:radial-gradient(ellipse at 50% 40%,#0c1230 0%,#04060e 78%);',
+    'opacity:0;transition:opacity .35s ease}',
+    '#hs-attract-screen.hs-show{opacity:1}',
+    '.hs-attract-screen-title{color:var(--hs-accent,#ffd028);',
+    'font-size:clamp(13px,3vw,18px);letter-spacing:3px;margin-bottom:clamp(2px,1vh,10px)}',
+    '.hs-attract-rows{width:min(92vw,430px)}',
+    '.hs-attract-rows .hs-row{font-size:clamp(9px,2vw,12px);padding:5px 6px}',
+    '.hs-attract-rules{font-size:clamp(9px,2.1vw,12px);line-height:2.1;color:#cdd4f0;',
+    'letter-spacing:1px;max-width:min(92vw,540px)}',
+    '.hs-attract-name{font-size:clamp(24px,7vw,44px);letter-spacing:6px;',
+    'text-shadow:0 0 24px rgba(255,208,40,0.35)}',
+    '.hs-attract-tagline{font-size:clamp(9px,2.2vw,13px);letter-spacing:2px;color:#9aa3c7}',
+    '.hs-attract-prompt{font-size:clamp(10px,2.4vw,14px);letter-spacing:3px;',
+    'margin-top:clamp(6px,2vh,18px);color:var(--hs-accent,#ffd028);',
+    'animation:hs-blink 1.1s steps(2,start) infinite}',
     '@keyframes hs-blink{0%,100%{opacity:1}50%{opacity:.15}}',
-    '.hs-attract-dots{display:flex;gap:6px}',
-    '.hs-attract-dot{width:7px;height:7px;border-radius:50%;background:#3a4370}',
-    '.hs-attract-dot.hs-on{background:var(--hs-accent,#ffd028)}',
   ].join('\n');
 
   function injectStyles() {
@@ -507,6 +524,7 @@
 
   // ------------------------------------------------------------- attract
   var attractState = null;
+  var ATTRACT_DUR = { title: 4000, scores: 5000, rules: 4500, demo: 10000 };
 
   function attract(game, opts) {
     ensure();
@@ -515,44 +533,39 @@
     game = String(game || '').toLowerCase();
     opts = opts || {};
 
-    var wrap = document.createElement('div');
-    wrap.id = 'hs-attract';
-    wrap.className = 'hs-hidden';
-    wrap.setAttribute('aria-hidden', 'true');
-
-    var card = document.createElement('div');
-    card.className = 'hs-attract-card';
-
-    var dots = document.createElement('div');
-    dots.className = 'hs-attract-dots';
-
-    wrap.appendChild(card);
-    wrap.appendChild(dots);
-    document.body.appendChild(wrap);
+    var root = document.createElement('div');
+    root.id = 'hs-attract-root';
+    root.className = 'hs-hidden';
+    root.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(root);
 
     var st = {
       game: game,
       opts: opts,
-      wrap: wrap,
-      card: card,
-      dots: dots,
+      root: root,
+      screen: null,
+      current: null,
       seq: [],
       idx: 0,
-      currentSlide: null,
       timer: null,
       stopped: false,
+      durations: {},
     };
+    Object.keys(ATTRACT_DUR).forEach(function (k) {
+      st.durations[k] =
+        opts.durations && opts.durations[k] != null ? opts.durations[k] : ATTRACT_DUR[k];
+    });
     attractState = st;
 
-    // Sequence: the scores slide only when the table actually has scores,
-    // then rules, then the title card.
+    // Sequence: title first, then the scores table (only when it actually has
+    // scores), then rules, then the game's self-playing demo. Loop.
     fetchTop(game).then(function (res) {
       if (attractState !== st || st.stopped) return;
+      st.seq = ['title'];
       if (res.board && res.board.length) st.seq.push('scores');
       if (opts.rules && opts.rules.length) st.seq.push('rules');
-      st.seq.push('title');
-      renderDots();
-      st.timer = setTimeout(tick, opts.firstDelay != null ? opts.firstDelay : 1500);
+      st.seq.push('demo');
+      st.timer = setTimeout(tick, opts.firstDelay != null ? opts.firstDelay : 600);
     });
   }
 
@@ -570,97 +583,104 @@
       return;
     }
 
-    var slide = st.seq[st.idx % st.seq.length];
-    st.currentSlide = slide;
-    renderSlide(st, slide);
-    st.wrap.classList.remove('hs-hidden');
-    requestAnimationFrame(function () {
-      if (attractState !== st || st.stopped) return;
-      st.card.classList.add('hs-show');
-    });
-
-    st.timer = setTimeout(function () {
-      if (attractState !== st || st.stopped) return;
-      st.card.classList.remove('hs-show');
-      st.timer = setTimeout(function () {
-        if (attractState !== st || st.stopped) return;
-        st.wrap.classList.add('hs-hidden');
-        st.idx += 1;
-        renderDots();
-        st.timer = setTimeout(tick, st.opts.gap != null ? st.opts.gap : 6500);
-      }, 320);
-    }, st.opts.interval != null ? st.opts.interval : 4500);
+    activate(st, st.seq[st.idx % st.seq.length]);
   }
 
-  function renderSlide(st, slide) {
-    var card = st.card;
-    card.innerHTML = '';
+  function activate(st, name) {
+    var prev = st.screen;
+    if (prev) prev.classList.remove('hs-show');
 
-    if (slide === 'scores') {
-      var t = document.createElement('div');
-      t.className = 'hs-attract-title';
-      t.textContent = 'HIGH SCORES';
-      card.appendChild(t);
+    function swap() {
+      if (attractState !== st || st.stopped) return;
+      if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+      st.screen = null;
+      st.current = name;
 
+      // Tell the game which screen is live so it can react: show/hide its own
+      // title overlay and start/stop its demo AI.
+      if (typeof st.opts.onScreen === 'function') {
+        try {
+          st.opts.onScreen(name);
+        } catch (err) {
+          /* a game callback must never break attract mode */
+        }
+      }
+
+      if (name === 'demo' || (name === 'title' && st.opts.ownTitle)) {
+        // The game draws this screen itself — get out of the way.
+        st.root.classList.add('hs-hidden');
+      } else {
+        st.root.classList.remove('hs-hidden');
+        var el = buildScreen(st, name);
+        st.screen = el;
+        st.root.appendChild(el);
+        requestAnimationFrame(function () {
+          if (attractState !== st || st.stopped) return;
+          el.classList.add('hs-show');
+        });
+      }
+
+      st.idx += 1;
+      st.timer = setTimeout(tick, st.durations[name]);
+    }
+
+    if (prev) setTimeout(swap, 360);
+    else swap();
+  }
+
+  function buildScreen(st, name) {
+    var el = document.createElement('div');
+    el.id = 'hs-attract-screen';
+
+    if (name === 'title') {
+      var nm = document.createElement('div');
+      nm.className = 'hs-attract-name';
+      nm.textContent = titleFor(st.game);
+      el.appendChild(nm);
+
+      if (st.opts.tagline) {
+        var tg = document.createElement('div');
+        tg.className = 'hs-attract-tagline';
+        tg.textContent = st.opts.tagline;
+        el.appendChild(tg);
+      }
+
+      var pr = document.createElement('div');
+      pr.className = 'hs-attract-prompt';
+      pr.textContent = st.opts.prompt || 'PRESS START';
+      el.appendChild(pr);
+      return el;
+    }
+
+    var head = document.createElement('div');
+    head.className = 'hs-attract-screen-title';
+    head.textContent = name === 'scores' ? 'HIGH SCORES' : 'HOW TO PLAY';
+    el.appendChild(head);
+
+    if (name === 'scores') {
       var rows = document.createElement('div');
       rows.className = 'hs-attract-rows';
-      card.appendChild(rows);
+      el.appendChild(rows);
       renderAttractRows(rows, loadBoard(st.game));
 
-      // Keep the slide fresh from the network.
+      // Keep the screen fresh from the network.
       fetchTop(st.game).then(function (res) {
         if (!attractState || attractState.stopped) return;
-        if (attractState.currentSlide !== 'scores') return;
+        if (attractState.current !== 'scores') return;
         if (res.board && res.board.length) renderAttractRows(rows, res.board);
       });
-      return;
+      return el;
     }
 
-    if (slide === 'rules') {
-      var t2 = document.createElement('div');
-      t2.className = 'hs-attract-title';
-      t2.textContent = 'HOW TO PLAY';
-      card.appendChild(t2);
-
-      var rules = document.createElement('div');
-      rules.className = 'hs-attract-rules';
-      (st.opts.rules || []).forEach(function (line) {
-        var d = document.createElement('div');
-        d.textContent = line;
-        rules.appendChild(d);
-      });
-      card.appendChild(rules);
-      return;
-    }
-
-    // Title card.
-    var name = document.createElement('div');
-    name.className = 'hs-attract-name';
-    name.textContent = titleFor(st.game);
-    card.appendChild(name);
-
-    if (st.opts.tagline) {
-      var tag = document.createElement('div');
-      tag.className = 'hs-attract-tagline';
-      tag.textContent = st.opts.tagline;
-      card.appendChild(tag);
-    }
-
-    var prompt = document.createElement('div');
-    prompt.className = 'hs-attract-prompt';
-    prompt.textContent = st.opts.prompt || 'PRESS START';
-    card.appendChild(prompt);
-  }
-
-  function renderDots() {
-    var st = attractState;
-    if (!st) return;
-    st.dots.innerHTML = '';
-    st.seq.forEach(function (_, i) {
-      var d = document.createElement('span');
-      d.className = 'hs-attract-dot' + (i === st.idx % st.seq.length ? ' hs-on' : '');
-      st.dots.appendChild(d);
+    var rules = document.createElement('div');
+    rules.className = 'hs-attract-rules';
+    (st.opts.rules || []).forEach(function (line) {
+      var d = document.createElement('div');
+      d.textContent = line;
+      rules.appendChild(d);
     });
+    el.appendChild(rules);
+    return el;
   }
 
   function renderAttractRows(container, board) {
@@ -699,8 +719,8 @@
     if (!attractState) return;
     attractState.stopped = true;
     if (attractState.timer) clearTimeout(attractState.timer);
-    if (attractState.wrap && attractState.wrap.parentNode) {
-      attractState.wrap.parentNode.removeChild(attractState.wrap);
+    if (attractState.root && attractState.root.parentNode) {
+      attractState.root.parentNode.removeChild(attractState.root);
     }
     attractState = null;
   }

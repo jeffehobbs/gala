@@ -88,9 +88,10 @@
   var game = GalaEngine.create({ best: best });
   window.__gala = game; // debug/test handle
 
-  // ---------- attract mode (self-playing demo + high-score carousel) ----------
+  // ---------- attract mode (sequential screens: title → scores → rules → demo) ----------
   var demoActive = false;
   var offAttract = null;
+  var attractLive = false;
   var attractGraceUntil = 0;
 
   // Runs before every physics step (after applyInput), so AI-chosen
@@ -145,30 +146,15 @@
     game.input.fire = true;
   }
 
-  function startAttract() {
-    if (demoActive || !window.HighScores) return;
+  function demoStart() {
+    if (demoActive) return;
     demoActive = true;
-    document.body.classList.add('attract');
-    game.start(); // demo runs behind the (translucent) title overlay
-    HighScores.attract('gala', {
-      rules: [
-        'DRAG to move · touch to fire',
-        'Arrows / WASD + SPACE · P pauses',
-        'Rescue a captured fighter to go DOUBLE',
-        'Beware the bosses and their tractor beams'
-      ],
-      tagline: 'ARCADE GALACTIC DEFENSE',
-      prompt: 'INSERT COIN'
-    });
-    offAttract = HighScores.onFirstInput(endAttract);
+    hide(overlayTitle);
+    game.start(); // fresh demo game; the component's demo screen is transparent
   }
 
-  function endAttract() {
-    if (!demoActive) return;
+  function demoStop() {
     demoActive = false;
-    document.body.classList.remove('attract');
-    HighScores.attractStop();
-    if (offAttract) { offAttract(); offAttract = null; }
     // the input that ended attract shouldn't also start the game —
     // land on INSERT COIN first, like a tap would.
     attractGraceUntil = performance.now() + 350;
@@ -180,6 +166,38 @@
     game.phase = 'title';
     game.phaseT = 0;
     show(overlayTitle);
+  }
+
+  function onAttractScreen(name) {
+    if (name === 'demo') demoStart();
+    else if (name === 'title') demoStop();
+    // scores/rules: the opaque component screen covers the game; demo already stopped
+  }
+
+  function startAttract() {
+    if (attractLive || !window.HighScores) return;
+    attractLive = true;
+    HighScores.attract('gala', {
+      rules: [
+        'DRAG to move · touch to fire',
+        'Arrows / WASD + SPACE · P pauses',
+        'Rescue a captured fighter to go DOUBLE',
+        'Beware the bosses and their tractor beams'
+      ],
+      tagline: 'ARCADE GALACTIC DEFENSE',
+      prompt: 'INSERT COIN',
+      ownTitle: true,
+      onScreen: onAttractScreen,
+    });
+    offAttract = HighScores.onFirstInput(endAttract);
+  }
+
+  function endAttract() {
+    if (!attractLive) return;
+    attractLive = false;
+    HighScores.attractStop();
+    if (offAttract) { offAttract(); offAttract = null; }
+    demoStop();
   }
 
   // ---------- pause ----------
